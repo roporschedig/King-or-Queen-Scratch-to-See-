@@ -1,0 +1,296 @@
+<!DOCTYPE html> 
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Baby Reveal Scratch Card</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Display:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: linear-gradient(135deg, #d6eaff, #ffd6eb);
+    font-family: 'Noto Serif Display', serif;
+    overflow: hidden;
+  }
+
+  /* Popup */
+  #popup {
+    position: fixed;
+    inset: 0;
+    background: rgba(255,255,255,0.97);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    z-index: 1000;
+    padding: 20px;
+  }
+
+  #popup h2 {
+    font-size: 1.5rem;
+    color: #333;
+    max-width: 600px;
+    line-height: 1.6;
+  }
+
+  #popup button {
+    margin-top: 20px;
+    background: linear-gradient(90deg, #a7d8ff, #ffb6d9);
+    border: none;
+    color: #fff;
+    font-size: 1.1rem;
+    padding: 12px 25px;
+    border-radius: 25px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  #popup button:hover { opacity: 0.85; }
+
+  /* Scratch card container */
+  .scratch-container {
+    position: relative;
+    width: 90vw;
+    max-width: 400px;
+    aspect-ratio: 3/4;
+    overflow: hidden;
+    border-radius: 15px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    display: none;
+    background-color: #fff;
+  }
+
+  canvas, img {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+  }
+
+  #revealImage {
+    opacity: 0;
+    transition: opacity 0.4s ease-in;
+  }
+
+  #confetti {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 2s ease;
+  }
+
+  /* Expired message */
+  #expiredMessage {
+    display: none;
+    text-align: center;
+    padding: 40px;
+    background: rgba(255,255,255,0.95);
+    border-radius: 20px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    max-width: 400px;
+  }
+
+  #expiredMessage h2 {
+    font-size: 1.6rem;
+    color: #333;
+    margin-bottom: 10px;
+  }
+
+  #expiredMessage p {
+    color: #666;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+<!-- Main popup -->
+<div id="popup">
+  <h2>The wait is over! Hidden under this card is the secret we’ve been keeping close to our hearts. Go ahead… scratch to reveal whether our little miracle is a boy or a girl!</h2>
+  <button id="startBtn">Let's Find Out</button>
+</div>
+
+<!-- Scratch area -->
+<div class="scratch-container">
+  <img id="revealImage" src="background.png" alt="Hidden Reveal">
+  <canvas id="scratchCanvas"></canvas>
+</div>
+
+<!-- Confetti -->
+<canvas id="confetti"></canvas>
+
+<!-- Expired message -->
+<div id="expiredMessage">
+  <h2>Link Expired</h2>
+  <p>This special reveal link has expired after 30 days. Please contact the sender if you need a new one 💖</p>
+</div>
+
+<script>
+/* === Silent Expiration Script with On-Page Message === */
+const EXPIRATION_DAYS = 30;
+
+(function checkExpiration() {
+  const now = Date.now();
+  let firstVisit = localStorage.getItem("reveal_firstVisit");
+  if (!firstVisit) {
+    firstVisit = now;
+    localStorage.setItem("reveal_firstVisit", firstVisit);
+  }
+  const elapsedDays = Math.floor((now - firstVisit) / (1000 * 60 * 60 * 24));
+  if (elapsedDays >= EXPIRATION_DAYS) {
+    // Hide interactive elements
+    document.getElementById('popup').style.display = 'none';
+    document.querySelector('.scratch-container').style.display = 'none';
+    document.getElementById('confetti').style.display = 'none';
+    // Show expiration message
+    const msg = document.getElementById('expiredMessage');
+    msg.style.display = 'block';
+    return true;
+  }
+  return false;
+})();
+
+/* === Original Scratch Code (unchanged) === */
+const popup = document.getElementById('popup');
+const startBtn = document.getElementById('startBtn');
+const container = document.querySelector('.scratch-container');
+const canvas = document.getElementById('scratchCanvas');
+const ctx = canvas.getContext('2d');
+const revealImage = document.getElementById('revealImage');
+const confettiCanvas = document.getElementById('confetti');
+const cCtx = confettiCanvas.getContext('2d');
+
+let isDrawing = false, lastX, lastY, revealed = false;
+
+function resizeCanvas() {
+  canvas.width = container.clientWidth;
+  canvas.height = container.clientHeight;
+  confettiCanvas.width = window.innerWidth;
+  confettiCanvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+
+startBtn.addEventListener('click', () => {
+  popup.style.display = 'none';
+  container.style.display = 'block';
+  initScratch();
+});
+
+function initScratch() {
+  resizeCanvas();
+  const overlay = new Image();
+  overlay.src = 'scratch.png';
+  overlay.onload = () => {
+    ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
+    revealImage.style.opacity = 1;
+  };
+
+  canvas.addEventListener('mousedown', startScratch);
+  canvas.addEventListener('touchstart', startScratch);
+  canvas.addEventListener('mousemove', scratch);
+  canvas.addEventListener('touchmove', scratch);
+  window.addEventListener('mouseup', stopScratch);
+  window.addEventListener('touchend', stopScratch);
+}
+
+function startScratch(e) {
+  isDrawing = true;
+  [lastX, lastY] = getPos(e);
+}
+
+function scratch(e) {
+  if (!isDrawing) return;
+  e.preventDefault();
+  const [x, y] = getPos(e);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.lineWidth = 35;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(lastX, lastY);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  [lastX, lastY] = [x, y];
+  checkProgress();
+}
+
+function stopScratch() { isDrawing = false; }
+
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const touch = e.touches ? e.touches[0] : e;
+  return [touch.clientX - rect.left, touch.clientY - rect.top];
+}
+
+function checkProgress() {
+  if (revealed) return;
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let total = imgData.data.length / 4;
+  let clear = 0;
+  for (let i = 3; i < imgData.data.length; i += 4) {
+    if (imgData.data[i] === 0) clear++;
+  }
+  if (clear / total > 0.3) revealNow();
+}
+
+function revealNow() {
+  revealed = true;
+  canvas.style.transition = 'opacity 1.5s ease';
+  canvas.style.opacity = 0;
+  setTimeout(() => canvas.remove(), 1500);
+  startConfetti();
+}
+
+function startConfetti() {
+  resizeCanvas();
+  confettiCanvas.style.opacity = 1;
+  const colors = ['#BAE1FF','#BAFFC9','#FFFFBA','#FFDFBA','#FFB3BA','#E3BAFF'];
+  const confetti = [];
+  for (let i = 0; i < 180; i++) {
+    confetti.push({
+      x: Math.random() * confettiCanvas.width,
+      y: Math.random() * confettiCanvas.height - confettiCanvas.height,
+      radius: Math.random() * 6 + 3,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      speed: Math.random() * 2 + 2,
+      drift: Math.random() * 1.5 - 0.75
+    });
+  }
+
+  let start = Date.now();
+  function animate() {
+    const elapsed = Date.now() - start;
+    cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+    confetti.forEach(p => {
+      p.y += p.speed;
+      p.x += p.drift;
+      if (p.y > confettiCanvas.height) {
+        p.y = -10;
+        p.x = Math.random() * confettiCanvas.width;
+      }
+      cCtx.beginPath();
+      cCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      cCtx.fillStyle = p.color;
+      cCtx.fill();
+    });
+    if (elapsed < 8000) requestAnimationFrame(animate);
+    else confettiCanvas.style.opacity = 0;
+  }
+  animate();
+}
+
+window.addEventListener('load', resizeCanvas);
+</script>
+</body>
+</html>
